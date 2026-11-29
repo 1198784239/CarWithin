@@ -7,9 +7,10 @@ jobs:
   build:
     runs-on: macos-15
     steps:
-      - name: 检出 500RR 补丁代码
+      - name: 检出 500RR 补丁代码（来自作者的 ZX-MOTO 分支）
         uses: actions/checkout@v4
         with:
+          repository: windinvade/CarWithin
           ref: ZX-MOTO
 
       - name: 查看工具链
@@ -51,3 +52,4 @@ jobs:
           path: build/CarWithin-500RR-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
+
