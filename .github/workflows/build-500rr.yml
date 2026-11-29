@@ -1,0 +1,53 @@
+name: 构建张雪500RR版 IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: 检出 500RR 补丁代码
+        uses: actions/checkout@v4
+        with:
+          ref: ZX-MOTO
+
+      - name: 查看工具链
+        run: |
+          xcodebuild -version
+          python3 --version
+
+      - name: 重新生成 Xcode 工程（自动包含所有 App/*.swift）
+        run: python3 Tools/generate_project.py
+
+      - name: 编译 unsigned Release app
+        run: |
+          xcodebuild \
+            -project TDSCarKit.xcodeproj \
+            -scheme TDSCarKit \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            -derivedDataPath build/source \
+            build
+
+      - name: 打包 IPA
+        run: |
+          APP="build/source/Build/Products/Release-iphoneos/TDSCarKit.app"
+          test -d "$APP"
+          rm -rf build/ipa && mkdir -p build/ipa/Payload
+          cp -R "$APP" build/ipa/Payload/
+          rm -rf build/ipa/Payload/TDSCarKit.app/_CodeSignature
+          (cd build/ipa && zip -qry "../CarWithin-500RR-unsigned.ipa" Payload)
+          ls -lh build/CarWithin-500RR-unsigned.ipa
+
+      - name: 上传 IPA 供下载
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-500RR-unsigned
+          path: build/CarWithin-500RR-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
