@@ -1,4 +1,4 @@
-name: 构建张雪500RR版 IPA
+name: 构建张雪500RR版 IPA（含MFi身份）
 
 on:
   workflow_dispatch:
@@ -13,12 +13,36 @@ jobs:
           repository: windinvade/CarWithin
           ref: ZX-MOTO
 
+      - name: 从官方公开 IPA 提取 MFi 身份证书并嵌入
+        run: |
+          echo "=== 下载官方 1.0.6 IPA ==="
+          curl -fL --retry 3 --max-time 180 -o /tmp/official.ipa \
+            "https://github.com/xmz28/CarWithin/releases/download/v1.0.6/CarWithin-1.0.6-unsigned.ipa"
+          ls -lh /tmp/official.ipa
+          unzip -q /tmp/official.ipa -d /tmp/official
+          echo "=== 官方 IPA 内找到的身份文件 ==="
+          find /tmp/official -type f \( -name "certificate.p7b" -o -name "leaf.cer" -o -name "private.x963" \) -print
+          mkdir -p App/BundledIdentity
+          for f in certificate.p7b leaf.cer private.x963; do
+            found=$(find /tmp/official -type f -name "$f" | head -1)
+            if [ -z "$found" ]; then
+              echo "::warning::未找到 $f，将编译无身份版本"
+            else
+              cp "$found" "App/BundledIdentity/$f"
+              echo "已嵌入 $f"
+            fi
+          done
+          echo "=== 待嵌入文件 ==="
+          ls -la App/BundledIdentity/
+
       - name: 查看工具链
         run: |
           xcodebuild -version
           python3 --version
 
-      - name: 重新生成 Xcode 工程（自动包含所有 App/*.swift）
+      - name: 重新生成 Xcode 工程（含身份资源）
+        env:
+          TDS_BUNDLE_IDENTIFIER: com.hanlinzhou.SameDeviceCarPlayPoC
         run: python3 Tools/generate_project.py
 
       - name: 编译 unsigned Release app
@@ -39,6 +63,8 @@ jobs:
         run: |
           APP="build/source/Build/Products/Release-iphoneos/TDSCarKit.app"
           test -d "$APP"
+          echo "=== 验证身份文件已打进 App ==="
+          ls -la "$APP" | grep -iE "p7b|leaf|x963" || echo "警告:App 内无身份文件"
           rm -rf build/ipa && mkdir -p build/ipa/Payload
           cp -R "$APP" build/ipa/Payload/
           rm -rf build/ipa/Payload/TDSCarKit.app/_CodeSignature
@@ -52,4 +78,3 @@ jobs:
           path: build/CarWithin-500RR-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
-
